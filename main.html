@@ -35,37 +35,83 @@
   </div>
 
 <script>
-  const slider = document.querySelector(".items");
+  const container = document.querySelector(".items");
+  const items = document.querySelectorAll(".item");
 
-  let isDown = false;
-  let startX;
-  let scrollLeft;
+  // 1. Freeze every item where the layout put it, then make it absolutely
+  //    positioned. Read all positions first so changing one doesn't shift the rest.
+  const frozen = Array.from(items).map((el) => ({
+    left: el.offsetLeft,
+    top: el.offsetTop,
+    width: el.offsetWidth,
+    height: el.offsetHeight,
+  }));
 
-  slider.addEventListener("mousedown", (e) => {
-    isDown = true;
-    slider.classList.add("active");
-    startX = e.pageX - slider.offsetLeft;
-    scrollLeft = slider.scrollLeft;
+  items.forEach((el, i) => {
+    el.style.position = "absolute";
+    el.style.left = frozen[i].left + "px";
+    el.style.top = frozen[i].top + "px";
+    el.style.width = frozen[i].width + "px";
+    el.style.height = frozen[i].height + "px";
   });
 
-  slider.addEventListener("mouseleave", () => {
-    isDown = false;
-    slider.classList.remove("active");
+  // 2. The area items may move in: the container's full scrollable box.
+  //    Measured once, so it doesn't shrink as items are moved.
+  const maxX = container.scrollWidth;
+  const maxY = container.scrollHeight;
+
+  // 3. Drag logic
+  let activeItem = null;
+  let offsetX = 0;
+  let offsetY = 0;
+  let topZ = 1;
+
+  // pointer position in the container's own coordinate system
+  // (accounts for border, scroll position and the container's scale(0.98))
+  function pointerInContainer(e) {
+    const rect = container.getBoundingClientRect();
+    const scale = rect.width / container.offsetWidth;
+    return {
+      x: (e.clientX - rect.left) / scale - container.clientLeft + container.scrollLeft,
+      y: (e.clientY - rect.top) / scale - container.clientTop + container.scrollTop,
+    };
+  }
+
+  items.forEach((el) => {
+    el.addEventListener("mousedown", (e) => {
+      e.preventDefault();
+      activeItem = el;
+      el.classList.add("active");
+      el.style.zIndex = ++topZ;
+      el.style.cursor = "grabbing";
+
+      const p = pointerInContainer(e);
+      offsetX = p.x - el.offsetLeft; // where inside the item we grabbed it
+      offsetY = p.y - el.offsetTop;
+    });
   });
 
-  slider.addEventListener("mouseup", () => {
-    isDown = false;
-    slider.classList.remove("active");
+  document.addEventListener("mousemove", (e) => {
+    if (!activeItem) return;
+
+    const p = pointerInContainer(e);
+    let left = p.x - offsetX;
+    let top = p.y - offsetY;
+
+    // keep the item inside the container
+    left = Math.max(0, Math.min(left, maxX - activeItem.offsetWidth));
+    top = Math.max(0, Math.min(top, maxY - activeItem.offsetHeight));
+
+    activeItem.style.left = left + "px";
+    activeItem.style.top = top + "px";
   });
 
-  slider.addEventListener("mousemove", (e) => {
-    if (!isDown) return;
-    e.preventDefault();
-    const x = e.pageX - slider.offsetLeft;
-    const walk = (x - startX) * 2;
-    slider.scrollLeft = scrollLeft - walk;
+  document.addEventListener("mouseup", () => {
+    if (!activeItem) return;
+    activeItem.classList.remove("active");
+    activeItem.style.cursor = "";
+    activeItem = null;
   });
 </script>
-
 </body>
 </html>
